@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>نظام التحميل الميداني</title>
+
+<style>
+body {
+  font-family: Tahoma;
+  background:#f5f5f5;
+  margin:0;
+  padding:10px;
+  overflow-x:hidden;
+}
+
+h2 {
+  text-align:center;
+  margin:10px 0;
+}
+
+.box {
+  background:#fff;
+  border:1px solid #ccc;
+  padding:10px;
+  margin-bottom:10px;
+}
+
+button {
+  padding:6px 10px;
+  margin:3px;
+}
+
+input, select {
+  padding:6px;
+  margin:3px;
+  width:100%;
+  box-sizing:border-box;
+}
+
+table {
+  width:100%;
+  border-collapse:collapse;
+  margin-top:5px;
+}
+
+th, td {
+  border:1px solid #ccc;
+  padding:6px;
+  text-align:center;
+}
+
+th {
+  background:#eee;
+}
+
+.hidden {
+  display:none;
+}
+
+.tabs button {
+  margin:2px;
+}
+
+.active {
+  background:#007bff;
+  color:#fff;
+}
+</style>
+</head>
+
+<body>
+
+<!-- ================= الصفحة الرئيسية ================= -->
+<div id="homePage">
+
+<h2>جلسات التحميل</h2>
+
+<div class="box">
+  <input id="driverName" placeholder="اسم السائق">
+  <input id="driverCode" placeholder="رمز السائق">
+  <button onclick="addSession()">➕ إضافة جلسة تحميل</button>
+</div>
+
+<div class="box tabs" id="sessionsTabs"></div>
+
+<div class="box hidden" id="loadSection">
+  <b id="currentDriver"></b>
+
+  <table id="loadTable">
+    <tr>
+      <th>الصنف</th>
+      <th>الكمية الفعلية</th>
+    </tr>
+  </table>
+
+  <button onclick="addLoadRow()">➕ إضافة صنف</button>
+  <br><br>
+  <button onclick="openReturn()">📦 جرد بضاعة راجعة</button>
+</div>
+
+</div>
+
+<!-- ================= صفحة الجرد ================= -->
+<div id="returnPage" class="hidden">
+
+<h2>جرد بضاعة راجعة</h2>
+
+<div class="box">
+  <b id="returnDriver"></b>
+</div>
+
+<div class="box">
+<table id="returnTable">
+<tr>
+  <th>الصنف</th>
+  <th>الحالة</th>
+  <th>الكمية</th>
+</tr>
+</table>
+
+<button onclick="addReturnRow()">➕ إضافة بند</button>
+</div>
+
+<div class="box">
+  <button onclick="saveReturn()">💾 حفظ</button>
+  <button onclick="backHome()">← الرجوع للرئيسية</button>
+</div>
+
+</div>
+
+<script>
+/* ================= البيانات ================= */
+let sessions = JSON.parse(localStorage.getItem('sessions') || '{}');
+let currentSession = null;
+
+/* ================= جلسات التحميل ================= */
+function addSession() {
+  const name = driverName.value.trim();
+  const code = driverCode.value.trim();
+  if (!name || !code) return alert('أدخل اسم السائق والرمز');
+
+  const id = Date.now();
+  sessions[id] = {
+    driver: name,
+    code: code,
+    load: [],
+    returns: []
+  };
+
+  save();
+  driverName.value = driverCode.value = '';
+  renderTabs();
+}
+
+function renderTabs() {
+  sessionsTabs.innerHTML = '';
+  Object.keys(sessions).forEach(id => {
+    const b = document.createElement('button');
+    b.textContent = sessions[id].driver;
+    b.onclick = () => selectSession(id);
+    if (id == currentSession) b.classList.add('active');
+    sessionsTabs.appendChild(b);
+  });
+}
+
+function selectSession(id) {
+  currentSession = id;
+  renderTabs();
+  loadSection.classList.remove('hidden');
+  currentDriver.textContent = 'السائق: ' + sessions[id].driver;
+  renderLoad();
+}
+
+/* ================= التحميل الفعلي ================= */
+function renderLoad() {
+  loadTable.innerHTML = loadTable.rows[0].outerHTML;
+  sessions[currentSession].load.forEach(r => addLoadRow(r));
+}
+
+function addLoadRow(data = {}) {
+  const r = loadTable.insertRow(-1);
+  r.innerHTML = `
+    <td><input value="${data.item || ''}"></td>
+    <td><input type="number" step="0.01" value="${data.qty || ''}"></td>
+  `;
+}
+
+function saveLoad() {
+  const rows = [...loadTable.rows].slice(1);
+  sessions[currentSession].load = rows.map(r => ({
+    item: r.cells[0].children[0].value.trim(),
+    qty: Number(r.cells[1].children[0].value)
+  })).filter(r => r.item && r.qty > 0);
+  save();
+}
+
+/* ================= صفحة الجرد ================= */
+function openReturn() {
+  saveLoad();
+  homePage.classList.add('hidden');
+  returnPage.classList.remove('hidden');
+  returnDriver.textContent = 'السائق: ' + sessions[currentSession].driver;
+  renderReturn();
+}
+
+function renderReturn() {
+  returnTable.innerHTML = returnTable.rows[0].outerHTML;
+  sessions[currentSession].returns.forEach(r => addReturnRow(r));
+}
+
+function addReturnRow(data = {}) {
+  const r = returnTable.insertRow(-1);
+  r.innerHTML = `
+    <td><input value="${data.item || ''}"></td>
+    <td>
+      <select>
+        <option value="سليم">سليم</option>
+        <option value="تالف">تالف</option>
+        <option value="نقص">نقص</option>
+      </select>
+    </td>
+    <td><input type="number" step="0.01" value="${data.qty || ''}"></td>
+  `;
+  if (data.state) r.cells[1].children[0].value = data.state;
+}
+
+function saveReturn() {
+  const rows = [...returnTable.rows].slice(1);
+  sessions[currentSession].returns = rows.map(r => ({
+    item: r.cells[0].children[0].value.trim(),
+    state: r.cells[1].children[0].value,
+    qty: Number(r.cells[2].children[0].value)
+  })).filter(r => r.item && r.qty > 0);
+
+  save();
+  alert('تم حفظ الجرد');
+}
+
+function backHome() {
+  returnPage.classList.add('hidden');
+  homePage.classList.remove('hidden');
+}
+
+/* ================= حفظ ================= */
+function save() {
+  localStorage.setItem('sessions', JSON.stringify(sessions));
+}
+
+/* ================= تشغيل ================= */
+renderTabs();
+</script>
+
+</body>
+</html>
